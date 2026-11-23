@@ -82,7 +82,7 @@ function speech() {
 }
 
 start=$(elapsed.sh)
-tts_provider_a=google # audience, etc
+tts_provider_a=fish # audience, etc
 tts_provider_b=elevenlabs.io # debaters
 script_only=false
 order=1

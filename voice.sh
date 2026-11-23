@@ -27,7 +27,7 @@ sex="${1,,}"
 require sex 'voice sex'
 shift
 
-tts_provider=google
+tts_provider=fish
 
 while test $# -gt 0
 do

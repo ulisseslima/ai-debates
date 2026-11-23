@@ -40,7 +40,7 @@ FFMPEG=$MYDIR/ffmpeg
 
 # logging
 export verbose=off
-tts_provider=google
+tts_provider=fish
 
 # commom terminal colors
 TCRED='\033[0;31m'
