@@ -10,7 +10,7 @@ source $MYDIR/../_env.sh
 [[ -f $LOCAL_ENV ]] && source $LOCAL_ENV
 source $(real require.sh)
 
-model=4
+model=6-luna
 
 cache=$(get-arg.sh --context $@)
 cache="$CACHE/context_${cache}"
