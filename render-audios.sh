@@ -61,6 +61,7 @@ if command -v keep-gnome-alive.sh >/dev/null 2>&1; then
 fi
 
 momentum=50
+bg_offset="0"
 segments_json="$projectd/segments.json"
 
 if [[ -s "$segments_json" ]]; then
@@ -109,6 +110,7 @@ if [[ -s "$segments_json" ]]; then
       --seg-index "$i"
       --seg-total "$seg_total"
       --momentum "$momentum"
+      --bg-offset "$bg_offset"
       --width "$width"
       --height "$height"
       --out "$seg_out"
@@ -124,6 +126,12 @@ if [[ -s "$segments_json" ]]; then
     [[ "$enable_momentum" == false ]] && r_args+=(--no-momentum-bar)
 
     "$MYDIR/render-audio.sh" "${r_args[@]}"
+
+    # Advance background video offset seamlessly so rounds don't restart from frame 0
+    seg_dur=$(probe_duration "$seg_audio")
+    if [[ -n "$seg_dur" ]]; then
+      bg_offset=$(awk -v o="$bg_offset" -v d="$seg_dur" 'BEGIN{printf "%.3f", o + d}')
+    fi
 
     # Update cumulative momentum for next turn from synced cues.json
     cues_file="$projectd/cache/cues-$(basename "${seg_audio%.*}").json"

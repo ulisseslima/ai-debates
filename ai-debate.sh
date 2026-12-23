@@ -27,6 +27,7 @@ Usage: $ME <topic | project_dir | debate.md> [options]
 
 Options:
   --bg-mode <mode>          Background mode: 3d (default), 3d-frames, image, stock, none
+  --bg-duration <sec>       Target duration for generated background loop (default: 45)
   --width, -w <n>           Output width (default: 1920)
   --height, -h <n>          Output height (default: 1080)
   --sd                      Shortcut for 1280x720
@@ -67,6 +68,7 @@ tts_speed="1.14"
 tts_lead="0.30"
 tts_tail="0.40"
 bg_mode="3d"
+bg_duration=45
 width=1920
 height=1080
 ai_provider=""
@@ -92,6 +94,7 @@ while test $# -gt 0; do
   case "$1" in
     --help) usage; exit 0 ;;
     --bg-mode) shift; bg_mode="$1" ;;
+    --bg-duration) shift; bg_duration="$1" ;;
     --width|-w) shift; width="$1" ;;
     --height|-h) shift; height="$1" ;;
     --sd) width=1280; height=720 ;;
@@ -314,37 +317,50 @@ function ensure_background() {
     3d)
       local prompt_file="$projectd/bg-prompt.txt"
       if [[ ! -s "$prompt_file" ]]; then
-        "$AI_CHAT_BIN" "Write a single vivid, atmospheric low-poly 3D animated stage/arena video description (~12 seconds) for a comedic AI debate about: '${topic}' featuring ${persona1} (${persona1_class}) vs ${persona2} (${persona2_class}). Requirements: wide-angle establishing debate studio/arena themed to the topic, open uncluttered center background behind two podiums, rich cinematic lighting, slow calm ambient camera drift and subtle environmental motion. STRICT: NO text, NO words, NO logos, NO subtitles. Output ONLY the prompt text." \
+        "$AI_CHAT_BIN" "Write a vivid, multi-scene low-poly 3D animated video description targeting roughly ${bg_duration} seconds total (8 to 10 distinct varied shots/scenes, ~4-6 seconds each) for a comedic AI debate about: '${topic}' featuring two consistent characters: ${persona1} (${persona1_class}, FOR) and ${persona2} (${persona2_class}, AGAINST).
+Explicitly request a ${bg_duration}-second sequence with varied camera scales and lively character-focused action across the SAME reusable topic-themed arena set:
+1. Wide establishing drift across the themed arena with both debaters at opposing podiums and lively background props.
+2. Medium-3/4 shot of ${persona1} enthusiastically presenting with topic-themed props and expressive gestures.
+3. Reaction cut to ${persona2} skeptically shaking their head, crossing arms, or scoffing from their podium.
+4. Dynamic arena cutaway showing exaggerated topic-themed visual chaos/contrast in the environment.
+5. Over-the-shoulder two-shot standoff as both debaters gesture back and forth across the arena.
+6. Medium close-up of ${persona2} passionately arguing and leaning forward at the podium.
+7. Reaction cut to ${persona1} gesturing incredulously with comedic body language.
+8. Side-angle tracking shot sweeping past themed props, ambient lights, and debate podiums.
+9. Elevated orbit / crane pull-back showcasing both debaters and the animated arena ambiance.
+Keep rich cinematic lighting, calm readable motion, and uncluttered framing. STRICT: NO text, NO words, NO logos, NO subtitles, NO on-screen captions. Output ONLY the prompt text (one cohesive multi-sentence paragraph)." \
           ${ai_provider:+--provider "$ai_provider"} ${ai_model:+"$ai_model"} > "$prompt_file"
       fi
       local bg_prompt
       bg_prompt=$(tr '\n' ' ' < "$prompt_file" | xargs)
       require bg_prompt
-      info "3D background prompt: $bg_prompt"
+      info "3D background prompt (~${bg_duration}s, multi-scene): $bg_prompt"
       FACELESS_NOTIFY_HANDLED=1 "$GEN_VIDEO_BIN" "$bg_prompt" --width "$width" --height "$height" --fps 30 --output "$bg_out"
       ;;
     3d-frames)
       local prompt_file="$projectd/bg-prompt.txt"
       if [[ ! -s "$prompt_file" ]]; then
-        "$AI_CHAT_BIN" "Write a vivid visual description of a topic-themed low-poly 3D debate arena for '${topic}' (${persona1_class} vs ${persona2_class}) across 5 slightly different camera angles. Open center, cinematic lighting, NO text or logos. Output ONLY the prompt text." \
+        "$AI_CHAT_BIN" "Write a vivid sequential 3D visual story description of a topic-themed low-poly debate arena for '${topic}' featuring ${persona1} (${persona1_class}) and ${persona2} (${persona2_class}) across 10 varied shots (wide establishing, podium speeches, character reactions, dramatic props, two-shot standoff, elevated crane view). Same consistent set & characters, rich cinematic lighting, NO text or logos. Output ONLY the prompt text." \
           ${ai_provider:+--provider "$ai_provider"} ${ai_model:+"$ai_model"} > "$prompt_file"
       fi
       local bg_prompt
       bg_prompt=$(tr '\n' ' ' < "$prompt_file" | xargs)
       local frames_dir="$projectd/bg-frames"
       local pngs
-      pngs=$(FACELESS_NOTIFY_HANDLED=1 "$GEN_FRAMES_BIN" "$bg_prompt" 5 --output-dir "$frames_dir" --width "$width" --height "$height")
-      printf '%s\n' "$pngs" | "$IMG_ZOOM_BIN" -t 24 --width "$width" --height "$height" --fps 30 --ken-burns --crossfade 0.5 -o "$bg_out"
+      pngs=$(FACELESS_NOTIFY_HANDLED=1 "$GEN_FRAMES_BIN" "$bg_prompt" 10 --output-dir "$frames_dir" --width "$width" --height "$height")
+      printf '%s\n' "$pngs" | "$IMG_ZOOM_BIN" -t "$bg_duration" --width "$width" --height "$height" --fps 30 --ken-burns --crossfade 0.6 -o "$bg_out"
       ;;
     image)
-      local img1="$projectd/bg-01.png" img2="$projectd/bg-02.png"
-      [[ -s "$img1" ]] || "$AI_IMAGE_BIN" "Wide atmospheric cinematic debate arena backdrop themed around ${topic}, dramatic stage lighting, empty uncluttered center, stylized illustration, no text, no people" -r 1536x1024 -o "$img1"
-      [[ -s "$img2" ]] || "$AI_IMAGE_BIN" "Alternate atmospheric wide angle of a debate stage themed around ${topic}, moody glowing lights, stylized editorial art, no text, no people" -r 1536x1024 -o "$img2"
-      printf '%s\n%s\n' "$img1" "$img2" | "$IMG_ZOOM_BIN" -t 24 --width "$width" --height "$height" --fps 30 --ken-burns --crossfade 0.6 -o "$bg_out"
+      local img1="$projectd/bg-01.png" img2="$projectd/bg-02.png" img3="$projectd/bg-03.png" img4="$projectd/bg-04.png"
+      [[ -s "$img1" ]] || "$AI_IMAGE_BIN" "Wide atmospheric cinematic debate arena backdrop themed around ${topic}, dramatic stage lighting, two opposing podiums, stylized illustration, no text" -r 1536x1024 -o "$img1"
+      [[ -s "$img2" ]] || "$AI_IMAGE_BIN" "Stylized editorial illustration of ${persona1_class} gesturing energetically inside a ${topic}-themed debate arena, cinematic lighting, no text" -r 1536x1024 -o "$img2"
+      [[ -s "$img3" ]] || "$AI_IMAGE_BIN" "Stylized editorial illustration of ${persona2_class} reacting dramatically across a ${topic}-themed debate stage, moody glowing lights, no text" -r 1536x1024 -o "$img3"
+      [[ -s "$img4" ]] || "$AI_IMAGE_BIN" "Elevated wide angle of a bustling ${topic}-themed debate arena at peak energy, rich atmospheric lighting, stylized art, no text" -r 1536x1024 -o "$img4"
+      printf '%s\n%s\n%s\n%s\n' "$img1" "$img2" "$img3" "$img4" | "$IMG_ZOOM_BIN" -t "$bg_duration" --width "$width" --height "$height" --fps 30 --ken-burns --crossfade 0.6 -o "$bg_out"
       ;;
     stock)
       local vids
-      vids=$("$VIDEO_SEARCH_BIN" "$topic" --min-duration 8 2>/dev/null | grep -v 'no results' | head -2 || true)
+      vids=$("$VIDEO_SEARCH_BIN" "$topic" --min-duration 10 2>/dev/null | grep -v 'no results' | head -3 || true)
       if [[ -n "$vids" ]]; then
         local first_vid
         first_vid=$(head -1 <<<"$vids")
@@ -352,13 +368,13 @@ function ensure_background() {
       fi
       if [[ ! -s "$bg_out" ]]; then
         warn "stock video search returned nothing usable; falling back to stock images + Ken Burns"
-        "$IMG_SEARCH_BIN" "$topic" --landscape --per 4 | "$IMG_ZOOM_BIN" -t 20 --width "$width" --height "$height" --fps 30 --ken-burns --crossfade 0.5 -o "$bg_out"
+        "$IMG_SEARCH_BIN" "$topic" --landscape --per 6 | "$IMG_ZOOM_BIN" -t "$bg_duration" --width "$width" --height "$height" --fps 30 --ken-burns --crossfade 0.6 -o "$bg_out"
       fi
       ;;
     none)
       ffmpeg <&1- -y -v 16 \
-        -f lavfi -i "color=c=#0f1420:s=${width}x${height}:r=30:d=12" \
-        -vf "geq=r='16+10*sin(2*PI*T/12+X/380)':g='20+10*sin(2*PI*T/12+Y/300)':b='34+16*cos(2*PI*T/12+(X+Y)/500)'" \
+        -f lavfi -i "color=c=#0f1420:s=${width}x${height}:r=30:d=20" \
+        -vf "geq=r='16+10*sin(2*PI*T/20+X/380)':g='20+10*sin(2*PI*T/20+Y/300)':b='34+16*cos(2*PI*T/20+(X+Y)/500)'" \
         -c:v libx264 -preset fast -crf 20 -pix_fmt yuv420p -an "$bg_out"
       ;;
     *)

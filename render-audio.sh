@@ -29,6 +29,7 @@ round_badge="AI DEBATE"
 raw_text_file=""
 spoken_text_file=""
 bg_video=""
+bg_offset="0"
 seg_idx=0
 seg_total=1
 momentum=50
@@ -53,6 +54,7 @@ while test $# -gt 0; do
     --raw-text) shift; raw_text_file="$1" ;;
     --spoken-text) shift; spoken_text_file="$1" ;;
     --bg-video) shift; bg_video="$1" ;;
+    --bg-offset) shift; bg_offset="$1" ;;
     --seg-index) shift; seg_idx="$1" ;;
     --seg-total) shift; seg_total="$1" ;;
     --momentum) shift; momentum="$1" ;;
@@ -274,7 +276,12 @@ fgraph=""
 idx=0
 
 if [[ -n "$bg_video" && -f "$bg_video" ]]; then
-  ff_inputs+=(-stream_loop -1 -t "$dur" -i "$bg_video")
+  bg_dur=$(probe_duration "$bg_video")
+  seek_pos="0"
+  if [[ -n "$bg_dur" ]] && awk -v o="$bg_offset" -v d="$bg_dur" 'BEGIN{exit !(d+0 > 0.1 && o+0 > 0)}'; then
+    seek_pos=$(awk -v o="$bg_offset" -v d="$bg_dur" 'BEGIN{m = o % d; printf "%.3f", m}')
+  fi
+  ff_inputs+=(-stream_loop -1 -ss "$seek_pos" -t "$dur" -i "$bg_video")
 else
   ff_inputs+=(-f lavfi -t "$dur" -i "color=c=#101521:s=${width}x${height}:r=30")
 fi

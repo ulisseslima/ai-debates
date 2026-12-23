@@ -182,19 +182,55 @@ function strip_tone_cues() {
 }
 
 ##
-# Cleans markdown/stage artifacts while preserving [tone] square-bracket cues for expressive TTS.
+# Cleans markdown/stage artifacts while preserving [tone] square-bracket cues,
+# apostrophes (normalizing curly quotes to ASCII), and accented letters for expressive TTS.
 function sanitize_debate_tts() {
-    local txt="$1"
-    txt=$(printf '%s' "$txt" | tr '\r\n' ' ' | sed -E 's/\\n/ /g; s/—/. /g; s/–/, /g')
-    if command -v strip-emoji.sh >/dev/null 2>&1; then
-        txt=$(printf '%s' "$txt" | strip-emoji.sh)
-    fi
-    # Remove markdown formatting & asterisk stage directions like *laughs*
-    printf '%s' "$txt" \
-        | sed -E 's/\*[^*]{1,40}\*//g; s/[*#`]//g; s/^[[:space:]]*[-•]+[[:space:]]+//' \
-        | sed 's|\\/| out of |g' \
-        | tr -s ' ' \
-        | sed 's/^[[:space:]]*//;s/[[:space:]]*$//'
+    python3 -c '
+import re, sys
+
+txt = sys.stdin.read()
+# Normalize newlines and typographic punctuation BEFORE any stripping
+txt = txt.replace("\\n", " ").replace("\r", " ").replace("\n", " ")
+txt = txt.translate(str.maketrans({
+    "\u2018": "\x27",
+    "\u2019": "\x27",
+    "\u02bc": "\x27",
+    "\u201c": "\"",
+    "\u201d": "\"",
+    "\u2014": ". ",
+    "\u2013": ", ",
+    "\u2026": "...",
+    "\u00a0": " ",
+}))
+
+# Strip actual emoji/pictograph codepoints only (keeps Latin/accented chars & punctuation intact)
+emoji_re = re.compile(
+    "["
+    "\U0001F1E6-\U0001F1FF"
+    "\U0001F300-\U0001FAFF"
+    "\U00002600-\U000027BF"
+    "\U00002300-\U000023FF"
+    "\U00002B00-\U00002BFF"
+    "\U0000FE0E-\U0000FE0F"
+    "\U0000200D"
+    "\u00A9\u00AE\u2122"
+    "]+",
+    flags=re.UNICODE,
+)
+txt = emoji_re.sub("", txt)
+
+# Unwrap markdown bold (**word** -> word), then remove single-asterisk stage directions like *laughs*
+txt = re.sub(r"\*\*([^*]+)\*\*", r"\1", txt)
+txt = re.sub(r"\*[^*]{1,40}\*", "", txt)
+txt = re.sub(r"[*#`]", "", txt)
+txt = re.sub(r"^\s*[-•]+\s+", "", txt)
+txt = txt.replace("\\/", " out of ")
+
+# Guard common dropped-apostrophe contractions when followed by whitespace/punctuation/end
+txt = re.sub(r"\bI(?=[m]\b)", "I\x27", txt)
+txt = re.sub(r"\s+", " ", txt).strip()
+print(txt)
+' <<<"$1"
 }
 
 function lpad() {
