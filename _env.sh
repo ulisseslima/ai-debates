@@ -9,10 +9,11 @@ SOURCE="${BASH_SOURCE[0]}"
 while [ -h "$SOURCE" ]; do # resolve $SOURCE until the file is no longer a symlink
   DIR="$( cd -P "$( dirname "$SOURCE" )" >/dev/null 2>&1 && pwd )"
   SOURCE="$(readlink "$SOURCE")"
-  [[ $SOURCE != /* ]] && SOURCE="$DIR/$SOURCE" # if $SOURCE was a relative symlink, we need to resolve it relative to the path where the symlink file was located
+  [[ $SOURCE != /* ]] && SOURCE="$DIR/$SOURCE"
 done
 ROOT="$( cd -P "$( dirname "$SOURCE" )" >/dev/null 2>&1 && pwd )"
-REPO_NAME=$(basename $ROOT)
+REPO_DIR="$ROOT"
+REPO_NAME=$(basename "$ROOT")
 
 TODAY=$(now.sh -d)
 
@@ -21,28 +22,65 @@ LOCAL_ENV=$CONFD/config
 
 if [[ ! -f $LOCAL_ENV ]]; then
     >&2 echo "creating config file: $LOCAL_ENV"
-    mkdir -p $CONFD
-    >&2 echo "# $TODAY" > $LOCAL_ENV
+    mkdir -p "$CONFD"
+    >&2 echo "# $TODAY" > "$LOCAL_ENV"
 fi
 
-CACHE=/tmp/$REPO_NAME/cache
-mkdir -p $CACHE
+# Allow FACELESS_DIR override in local config
+[[ -f "$LOCAL_ENV" ]] && source "$LOCAL_ENV"
 
-PROJECTS=$ROOT/projects
-mkdir -p $ROOT/bin
+CACHE=/tmp/$REPO_NAME/cache
+mkdir -p "$CACHE"
+
+PROJECTS="${PROJECTS:-$ROOT/projects}"
+mkdir -p "$ROOT/bin" "$PROJECTS"
 
 LOGS="$CACHE/logs"
+FFMPEG_TMP="$CACHE/ffmpeg"
 
-FFMPEG_TMP=$CACHE/ffmpeg
+# Shared engine in faceless-yt
+FACELESS_DIR="${FACELESS_DIR:-/home/ulisses/git/faceless-yt}"
+AI_CHAT_BIN="${AI_CHAT_BIN:-$FACELESS_DIR/ai/ai-chat.sh}"
+AI_THUMB_BIN="${AI_THUMB_BIN:-$FACELESS_DIR/ai/ai-thumb.sh}"
+AI_IMAGE_BIN="${AI_IMAGE_BIN:-$FACELESS_DIR/ai/ai-image.sh}"
+TTS_BIN="${TTS_BIN:-$FACELESS_DIR/tts/tts.sh}"
+GEN_VIDEO_BIN="${GEN_VIDEO_BIN:-$FACELESS_DIR/engine/generate-video.sh}"
+GEN_FRAMES_BIN="${GEN_FRAMES_BIN:-$FACELESS_DIR/engine/generate-frames.sh}"
+IMG_ZOOM_BIN="${IMG_ZOOM_BIN:-$FACELESS_DIR/img-video-zoom.sh}"
+VIDEO_SEARCH_BIN="${VIDEO_SEARCH_BIN:-$FACELESS_DIR/video-search.sh}"
+VIDEO_DOWNLOAD_BIN="${VIDEO_DOWNLOAD_BIN:-$FACELESS_DIR/video-download.sh}"
+IMG_SEARCH_BIN="${IMG_SEARCH_BIN:-$FACELESS_DIR/img-search.sh}"
+SFX_BIN="${SFX_BIN:-$FACELESS_DIR/sfx.sh}"
+SOUNDTRACK_BIN="${SOUNDTRACK_BIN:-$FACELESS_DIR/soundtrack.sh}"
+LOUDNORM_BIN="${LOUDNORM_BIN:-$FACELESS_DIR/ffmpeg/ffmpeg-loudnorm.sh}"
+FFMPEG_INFO_BIN="${FFMPEG_INFO_BIN:-$FACELESS_DIR/ffmpeg/ffmpeg-info.sh}"
+FFMPEG_CONCAT_BIN="${FFMPEG_CONCAT_BIN:-$FACELESS_DIR/ffmpeg/ffmpeg-concat.sh}"
+MOUTH_PY="${MOUTH_PY:-$FACELESS_DIR/analysis-mouth-track.py}"
+SUBS_PY="${SUBS_PY:-$FACELESS_DIR/analysis-subs.py}"
+FACELESS_CARDS_PY="${FACELESS_CARDS_PY:-$FACELESS_DIR/animated-render-cards.py}"
+DEBATE_CARDS_PY="${DEBATE_CARDS_PY:-$ROOT/debate-render-cards.py}"
+DEBATE_SYNC_PY="${DEBATE_SYNC_PY:-$ROOT/debate-sync-cues.py}"
 
-TTS_ELEVEN=$MYDIR/elevenlabs.io
-FFMPEG=$MYDIR/ffmpeg
+VENV_PYTHON="${VENV_PYTHON:-$FACELESS_DIR/.venv/bin/python3}"
+[[ -x "$VENV_PYTHON" ]] || VENV_PYTHON="$(command -v python3)"
+
+LIBRARY="${LIBRARY:-$FACELESS_DIR/library}"
+SONG_LIBRARY="${SONG_LIBRARY:-$LIBRARY}"
+
+export PATH="$FACELESS_DIR/ai:$FACELESS_DIR/tts:$FACELESS_DIR/ffmpeg:$PATH"
+
+# Accent colors per role
+COLOR_POSITIVE="#2997ff"
+COLOR_NEGATIVE="#ff5a5f"
+COLOR_MEDIATOR="#f0c75e"
+COLOR_JUDGE="#f0c75e"
+COLOR_AUDIENCE="#2dd4bf"
 
 # logging
 export verbose=off
 tts_provider=fish
 
-# commom terminal colors
+# common terminal colors
 TCRED='\033[0;31m'
 TCGREEN='\033[0;32m'
 TCYELLOW='\033[0;33m'
@@ -53,7 +91,7 @@ TCLIGHT_GRAY='\033[0;37m'
 TCDARK_GRAY='\033[1;30m'
 TCLIGHT_RED='\033[1;31m'
 TCMAGENTA='\033[1;35m'
-TCNC='\033[0m' # No Color
+TCNC='\033[0m'
 TCBOLD='\033[1m'
 
 function log() {
@@ -66,19 +104,18 @@ function log() {
     TCcolor="$1"
     shift
 
-	if [[ "$1" == '-n' ]]; then
-		echo ""
-		shift
-	fi
+    if [[ "${1:-}" == '-n' ]]; then
+        echo ""
+        shift
+    fi
 
     if [[ $level == DEBUG && "$verbose" == on || $level != DEBUG ]]; then
-        echo -e "${TCcolor}${TCindicator} $(now.sh -t) - ${FUNCNAME[2]}@${BASH_LINENO[1]}/$level:${TCNC} ${TCBOLD}${TCcolor}$@${TCNC}"
+        echo -e "${TCcolor}${TCindicator} $(now.sh -t) - ${FUNCNAME[2]:-main}@${BASH_LINENO[1]:-0}/$level:${TCNC} ${TCBOLD}${TCcolor}$*${TCNC}"
     fi
-    echo -e "$REPO_NAME - $TCindicator $(now.sh -dt) - ${FUNCNAME[2]}@${BASH_LINENO[1]}/$level: $@" >> $LOGS
+    echo -e "$REPO_NAME - $TCindicator $(now.sh -dt) - ${FUNCNAME[2]:-main}@${BASH_LINENO[1]:-0}/$level: $*" >> "$LOGS"
 }
 
 function info() {
-    # change log color to $CYAN
     >&2 log INFO '###' "${TCCYAN}" "$@"
 }
 
@@ -98,215 +135,191 @@ for var in "$@"
 do
     case "$var" in
         --verbose|--debug|-v)
-            shift
-            >&2 echo "debug is on"
             export verbose=on
         ;;
         --quiet|-q)
-            shift
             export verbose=off
         ;;
     esac
 done
 
-# APIs
-# minutes before sending a repeated request. helps keeping within daily limits
 API_REQUESTS_INTERVAL=1440
 
-##
-# @param $1 file to check
-# @return minutes since last modification
 function last_response_minutes() {
-	local file="$1"
-
-	if [[ ! -f "$file" ]]; then
-		echo $API_REQUESTS_INTERVAL
-		return 0
-	fi
-
-	local secs=$(echo $(($(date +%s) - $(stat -c %Y -- "$file"))))
-	echo $((${secs}/60))
+    local file="$1"
+    if [[ ! -f "$file" ]]; then
+        echo "$API_REQUESTS_INTERVAL"
+        return 0
+    fi
+    local secs=$(( $(date +%s) - $(stat -c %Y -- "$file") ))
+    echo $(( secs / 60 ))
 }
 
-##
-# removes special characters
 function safe_name() {
-    # remove non ascii:
+    local name
     name=$(echo "$1" | iconv -f utf8 -t ascii//TRANSLIT)
-    limit=${2:-100}
-
-    # to lower case:
-    name=$(echo ${name,,})
-    # replace spaces for "-", then remove anything that's non alphanumeric
-    safen=$(echo ${name// /-} | sed 's/[^a-z0-9-]//g')
+    local limit=${2:-100}
+    name="${name,,}"
+    local safen
+    safen=$(echo "${name// /-}" | sed 's/[^a-z0-9-]//g' | tr -s '-')
+    safen="${safen#-}"
+    safen="${safen%-}"
     echo "${safen:0:$limit}"
 }
 
-##
-# removes special markdown characters for tts
 function safe_md() {
-    echo "${1}" | sed 's/[*#`]//g' | replace.sh '\/' ' out of '
+    echo "${1}" | sed 's/[*#`]//g' | sed 's|\\/| out of |g'
+}
+
+##
+# Strips inline [tone] cues so subtitles and unsupported TTS providers stay clean.
+function strip_tone_cues() {
+    printf '%s' "$1" \
+        | sed -E 's/\[[^]]+\][[:space:]]*//g' \
+        | tr '\r\n' ' ' \
+        | tr -s ' ' \
+        | sed 's/^[[:space:]]*//;s/[[:space:]]*$//'
+}
+
+##
+# Cleans markdown/stage artifacts while preserving [tone] square-bracket cues for expressive TTS.
+function sanitize_debate_tts() {
+    local txt="$1"
+    txt=$(printf '%s' "$txt" | tr '\r\n' ' ' | sed -E 's/\\n/ /g; s/—/. /g; s/–/, /g')
+    if command -v strip-emoji.sh >/dev/null 2>&1; then
+        txt=$(printf '%s' "$txt" | strip-emoji.sh)
+    fi
+    # Remove markdown formatting & asterisk stage directions like *laughs*
+    printf '%s' "$txt" \
+        | sed -E 's/\*[^*]{1,40}\*//g; s/[*#`]//g; s/^[[:space:]]*[-•]+[[:space:]]+//' \
+        | sed 's|\\/| out of |g' \
+        | tr -s ' ' \
+        | sed 's/^[[:space:]]*//;s/[[:space:]]*$//'
 }
 
 function lpad() {
-    value=$1
-    length=${2:-2}
-    printf "%0${length}d\n" $value
+    local value=$1
+    local length=${2:-2}
+    printf "%0${length}d\n" "$value"
 }
 
 function rpad() {
-    string="$1"
-    length=${2}
-
+    local string="$1"
+    local length="$2"
     printf "%-${length}s ...\n" "${string}"
 }
 
-##
-# for math ops
 function op() {
-    expression="$1"
-    round=2
-    result=0.00
-
+    local expression="$1"
+    local round=2
+    local result=0.00
     while [[ $result == 0.00 ]]; do
-        result=$(op.sh "$expression" --round $round)
+        result=$(op.sh "$expression" --round "$round")
         round=$((round+2))
     done
-
-    echo $result
-}
-
-##
-# for date ops
-function interval() {
-    op="$1"
-    interval="$2"
-
-    op.sh "select now() $op interval '$interval'"
-}
-
-##
-# percentage difference between two values
-function diff_percentage() {
-    v1="$1"
-    v2="$2"
-
-    op "($v2 * 100) / $v1"
-}
-
-##
-# removes and returns the last line from a file
-function popf() {
-    local file="$1"
-    require -f file
-
-    sed -e $(wc -l <"$file")$'{w/dev/stdout\n;d}' -i "$file"
-}
-
-function rotate_tts11_api_key() {
-    max_tries=$(grep -c ELEVEN_LABS_KEY $LOCAL_ENV)
-    tries=1
-    # around 1k words or 6k chars for one of the debaters
-    # credits in 11labs are variable
-    min_chars_required=1200
-
-    remaining=$($TTS_ELEVEN/tts-11-remaining-chars.sh)
-    while [[ -z "$remaining" || $remaining -lt $min_chars_required ]]
-    do
-        if [[ $tries -gt $max_tries ]]; then
-            echo "remaining: '$remaining' chars. can't use 11labs-tts."
-            exit 1
-        fi
-
-        in_use=$(grep ELEVEN_LABS_KEY $LOCAL_ENV | grep -v '#' || true)
-        if [[ -n "$in_use" ]]; then
-            info "in_use=$in_use"
-            sed -i "s/$in_use/#$in_use/g" $LOCAL_ENV
-        fi
-
-        key_line=$(grep -m $tries ELEVEN_LABS_KEY $LOCAL_ENV | tail -1)
-        new_key=${key_line:1}
-        sed -i "s/$key_line/$new_key/g" $LOCAL_ENV
-        
-        remaining=$($TTS_ELEVEN/tts-11-remaining-chars.sh)
-        info "[$tries] trying new_key: $new_key ($remaining remaining)"
-
-        tries=$((tries+1))
-    done
-
-    info "[$new_key] tts11 remaining chars: $remaining"
+    echo "$result"
 }
 
 function duration() {
-    ffmpeg-info.sh "$1" duration | cut -d'.' -f1
+    "$FFMPEG_INFO_BIN" "$1" duration | cut -d'.' -f1
+}
+
+function probe_duration() {
+    local file="$1"
+    local d
+    d=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$file" 2>/dev/null | head -1 || true)
+    if [[ -z "$d" && -x "$FFMPEG_INFO_BIN" ]]; then
+        d=$("$FFMPEG_INFO_BIN" "$file" duration 2>/dev/null || true)
+    fi
+    echo "$d"
 }
 
 function md5_body() {
-	local body="$1"
-
-	if [[ -f "$body" ]]; then
-		md5sum "$body" | cut -d' ' -f1
-	elif [[ -n "$body" ]]; then
-		echo "$body" | md5sum | cut -d' ' -f1
-	else
-		echo "-"
-	fi
+    local body="$1"
+    if [[ -f "$body" ]]; then
+        md5sum "$body" | cut -d' ' -f1
+    elif [[ -n "$body" ]]; then
+        echo "$body" | md5sum | cut -d' ' -f1
+    else
+        echo "-"
+    fi
 }
 
 function wait_all() {
-	while test $# -gt 0
-	do
+    while test $# -gt 0; do
         [[ -z "$1" ]] && continue
-		
         info "waiting pid $1..."
-		wait $1
-		shift
-	done
+        wait "$1"
+        shift
+    done
 }
 
-function random_transition() {
-    ffmpeg-random-transition.sh
-}
-
-# sanitize input for json values
-# * escapes line breaks
-# * replaces quotes with curly quotes
-function sanitize_json() {
-    echo "$1" | sed -z 's/\n/\\\\n/g' | sed "s/\"/”/g" | sed "s/'/‘/g"
+function escape_ass_path() {
+    printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/:/\\:/g' -e "s/'/\\\\'/g" -e 's/\[/\\[/g' -e 's/\]/\\]/g'
 }
 
 ##
-# generates a voice code to use in TTS requests
+# Generates or restores a voice+face tuple: "provider|voice_id#name|face_png"
+# Avoids duplicating the voice ID or face PNG already assigned in sibling tts_*.dat files.
 function voice() {
-  name="$1"
-  sex="${2,,}"
-  provider=${3:-$tts_provider}
+    local name="$1"
+    local sex="${2,,}"
+    local provider="${3:-$tts_provider}"
 
-  ttscache="$projectd/tts_${name}.dat"
-  if [[ -f "$ttscache" ]]; then
-    provider=$(cat $ttscache | cut -d'|' -f1)
-    tts_voice=$(cat $ttscache | cut -d'|' -f2)
-    tts_face=$(cat $ttscache | cut -d'|' -f3)
+    local ttscache="$projectd/tts_${name}.dat"
+    if [[ -f "$ttscache" ]]; then
+        local cached_provider cached_voice cached_face
+        cached_provider=$(cut -d'|' -f1 "$ttscache")
+        cached_voice=$(cut -d'|' -f2 "$ttscache")
+        cached_face=$(cut -d'|' -f3 "$ttscache")
+        local voice_key="${cached_provider}|${cached_voice}|${cached_face}"
+        info "restored $name voice: ${voice_key}"
+        echo "$voice_key"
+        return 0
+    fi
 
-    voice_key="${provider}|$tts_voice|$tts_face"
-    info "restored $name voice: ${voice_key}"
-  else
-    if [[ -n "$sex" && "$sex" != "random" ]]; then
+    local used_voices="" used_faces=""
+    for other in "$projectd"/tts_*.dat; do
+        [[ -f "$other" ]] || continue
+        used_voices="${used_voices}"$'\n'"$(cut -d'|' -f2 "$other")"
+        used_faces="${used_faces}"$'\n'"$(cut -d'|' -f3 "$other")"
+    done
+
+    local tts_face=""
+    if [[ -n "$sex" && "$sex" != "random" && -n "${FACE_LIBRARY:-}" && -d "$FACE_LIBRARY" ]]; then
         sex="${sex/nonbinary/female}"
         sex="${sex/non-binary/female}"
-        sexf=${sex:0:1} # f/m
-        
-        tts_face=$(find $FACE_LIBRARY -name "${sexf}-*-p01.png" | random.sh)
-        require tts_face "${sexf}-*-p01.png in '$FACE_LIBRARY' ($name/$sex)"
+        local sexf="${sex:0:1}"
+        local tries=0
+        while [[ $tries -lt 8 ]]; do
+            tts_face=$(find "$FACE_LIBRARY" -maxdepth 2 -type f -name "${sexf}-*-p01.png" | shuf -n1 || true)
+            if [[ -z "$tts_face" ]]; then
+                tts_face=$(find "$FACE_LIBRARY" -maxdepth 2 -type f -name "*-p01.png" | shuf -n1 || true)
+            fi
+            if [[ -n "$tts_face" ]] && ! grep -qFx "$tts_face" <<<"$used_faces"; then
+                break
+            fi
+            tries=$((tries+1))
+        done
     fi
-    
-    tts_voice=$($MYDIR/tts/tts.sh --voice-only --provider $provider --voice-preference "${sex}")
+
+    local tts_voice=""
+    local vtries=0
+    local pref_arg=()
+    if [[ -n "$sex" && "$sex" != "random" ]]; then
+        pref_arg=(--voice-preference "$sex")
+    fi
+    while [[ $vtries -lt 6 ]]; do
+        tts_voice=$("$TTS_BIN" --voice-only --provider "$provider" "${pref_arg[@]}")
+        if [[ -n "$tts_voice" ]] && ! grep -qFx "$tts_voice" <<<"$used_voices"; then
+            break
+        fi
+        vtries=$((vtries+1))
+    done
     require tts_voice
 
-    voice_key="${provider}|$tts_voice|$tts_face"
+    local voice_key="${provider}|${tts_voice}|${tts_face}"
     echo "${voice_key}" > "$ttscache"
     info "${name^^} generated voice: ${voice_key}"
-  fi
-
-  echo $voice_key
+    echo "$voice_key"
 }
